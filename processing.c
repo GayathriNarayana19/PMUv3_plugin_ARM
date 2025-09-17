@@ -356,8 +356,85 @@ void write_to_csv(int bundle_num, FILE* outFile) {
         }
     }
 }
-
 void cycle_diff(int num_events) {
+    const uint64_t slot = slot_for(0);  // must match your process_* usage
+    struct PMUv3_Bundle_Data *b = &thread_event_counts[slot];
+
+    for (int k = 0; k < num_events; ++k) {
+        uint64_t start = b->start_cnt[k];
+        uint64_t end   = b->end_cnt[k];
+
+        // Unsigned subtraction naturally handles wrap-around
+        uint64_t diff  = end - start;
+
+        // Optional debug: print values; also flag likely wrap if end < start
+        // (remove or guard with a debug macro as needed)
+        //if (end < start) {
+            //printf("[wrap] end<start for event %d: end=%" PRIu64 ", start=%" PRIu64 "\n",
+              //     k, end, start);
+        //} else {
+          //  printf("event %d: end=%" PRIu64 ", start=%" PRIu64 ", diff=%" PRIu64 "\n",
+            //       k, end, start, diff);
+       // }
+
+        switch (k) {
+            case 0: pushback(&cd_arr_e0, &arr_size0, diff); break;
+            case 1: pushback(&cd_arr_e1, &arr_size1, diff); break;
+            case 2: pushback(&cd_arr_e2, &arr_size2, diff); break;
+            case 3: pushback(&cd_arr_e3, &arr_size3, diff); break;
+            case 4: pushback(&cd_arr_e4, &arr_size4, diff); break;
+            case 5: pushback(&cd_arr_e5, &arr_size5, diff); break;
+            case 6: pushback(&cd_arr_e6, &arr_size6, diff); break;
+            default:
+                fprintf(stderr, "Invalid index: %d\n", k);
+                break;
+        }
+    }
+}
+static inline int bundle_has_data(const struct PMUv3_Bundle_Data *b) {
+    return b && b->context != NULL;
+}
+
+void generate_cycle_diff(int num_events)
+{
+    // Walk all ring slots for this thread; process only those that were populated.
+    for (uint64_t index = 0; index < (uint64_t)PMU_RING_SLOTS; ++index) {
+        struct PMUv3_Bundle_Data *b = &thread_event_counts[slot_for(index)];
+        if (!bundle_has_data(b))
+            continue;
+
+        // Record context for this bundle (old code used push_context(event_counts[i].context))
+        push_context(b->context);
+
+        for (int k = 0; k < num_events; ++k) {
+            uint64_t start = b->start_cnt[k];
+            uint64_t end   = b->end_cnt[k];
+            uint64_t diff  = end - start;  // unsigned handles wrap-around
+
+            // Debug print (remove or guard behind a macro if noisy)
+            printf("End is %" PRIu64 ", Start is %" PRIu64 ", diff is %" PRIu64 "\n",
+                   end, start, diff);
+            if (end < start) {
+                printf("[wrap] End < Start for event %d (slot=%" PRIu64 ")\n", k, index);
+            }
+
+            // Push into your per-event arrays
+            switch (k) {
+                case 0: pushback(&cd_arr0, &arr_size0, diff); break;
+                case 1: pushback(&cd_arr1, &arr_size1, diff); break;
+                case 2: pushback(&cd_arr2, &arr_size2, diff); break;
+                case 3: pushback(&cd_arr3, &arr_size3, diff); break;
+                case 4: pushback(&cd_arr4, &arr_size4, diff); break;
+                case 5: pushback(&cd_arr5, &arr_size5, diff); break;
+                case 6: pushback(&cd_arr6, &arr_size6, diff); break;
+                default:
+                    fprintf(stderr, "Invalid index: %d\n", k);
+                    break;
+            }
+        }
+    }
+}
+/*void cycle_diff(int num_events) {
     for(int k = 0; k < num_events; ++k) {
         uint64_t diff = event_counts[0].end_cnt[k] - event_counts[0].start_cnt[k];
         printf("End is %ld, Start is %ld\n", event_counts[0].end_cnt[k], event_counts[0].start_cnt[k]);
@@ -430,4 +507,4 @@ void generate_cycle_diff(int num_events) {
             }
         }
     }
-}
+}*/

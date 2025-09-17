@@ -16,7 +16,8 @@
 
 #ifndef PROCESSING_HPP
 #define PROCESSING_HPP
-
+#include <cstdint>   // int64_t, uint64_t
+#include <fstream> 
 #include <vector>
 #include <stack>
 // Declare functions

@@ -1,6 +1,6 @@
 /*
  * MIT License
- * Copyright (c) [Year] ARM-software
+ * Copyright (c) [2024-2025] ARM-software
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -34,47 +34,78 @@
 #include <internal/tests.h>
 #include <sys/mman.h>
 #include <time.h>
-#include <inttypes.h> // Include inttypes.h for PRIu64 macro
+#include <inttypes.h>
 #include <asm/unistd.h>
 #include <stdint.h>
 #include <linux/kernel.h>
-#include <unistd.h> // For sleep functionality in C
+#include <unistd.h>
+#include <sys/syscall.h>
+#include <dirent.h>
+#include <ctype.h>
+#include <perf/evlist.h>
+#include <errno.h>
 
 #define MAX_EVENTS 7
+// Defines the number of distinct per-thread instrumentation data it can store before over-writing the array again.
+#define PMU_RING_SLOTS 8192    // Increase this value if there are more ROIs to be instrumented
+#define TOTAL_BUNDLE_NUM 15
+// Access the mmap control page for (event i, thread t)
+#define PC_AT(ev_idx, thr_idx) (perf_data->pc[(thr_idx) * num_events + (ev_idx)])
 
-struct PerfData{
-    struct perf_evsel *global_evsel[MAX_EVENTS];
+// ---------- public globals ----------
+struct PerfData {
+    struct perf_evsel *global_evsel[MAX_EVENTS];      // one evsel per event
+    struct perf_event_mmap_page **pc;                 // flattened [nthreads * num_events]
+    int nthreads;                                     // number of threads opened
+    struct perf_thread_map *threads;                  // TID map opened at init
 };
-extern struct PerfData *perf_data;
 
-extern struct perf_thread_map *global_threads;
-struct CountData{
+// ---------- per-thread bundle ring ----------
+struct PMUv3_Bundle_Data {
+    uint64_t start_cnt[MAX_EVENTS];
+    uint64_t end_cnt[MAX_EVENTS];
+    const char *context;
+};
+
+struct CountData {
     struct perf_counts_values global_count[MAX_EVENTS];
 };
+
+extern struct PerfData *perf_data;
 extern struct CountData count_data;
-#define TOTAL_BUNDLE_NUM 15
+// keep only one extern for this
+extern struct perf_thread_map *global_threads;
+
 extern uint64_t num_events;
 extern int num_bundles;
 extern int *event_values;
 extern char **event_names;
-extern struct perf_thread_map *global_threads;
-struct PMUv3_Bundle_Data {
-    uint64_t start_cnt[MAX_EVENTS];   // Start count
-    uint64_t end_cnt[MAX_EVENTS];   // End count
-    const char* context;  // Context information
-};
-extern uint64_t global_index;
-extern struct PMUv3_Bundle_Data event_counts[10000];
-extern uint64_t eventnum;
-int pmu_counter_read(int events[]);
-//int libperf_print_(enum libperf_print_level level, const char *fmt, va_list ap); //to resolve multiple definition linker error 
-int custom_print(enum libperf_print_level level, const char *fmt, va_list ap); //to resolve multiple definition linker error 
 
-// Bundle Groups
-typedef const struct{
+extern __thread struct PMUv3_Bundle_Data thread_event_counts[PMU_RING_SLOTS];
+extern __thread int g_pmu_tix;
+extern __thread struct perf_event_mmap_page **g_pmu_pc_row;
+
+int pmu_counter_read(int events[]);
+int pmuv3_register_current_thread(void);
+
+// Use this function for post_processing if index exceeds the value of PMU_RING_SLOTS
+static inline unsigned pmu_slot(uint64_t idx) {
+#if (PMU_RING_SLOTS & (PMU_RING_SLOTS - 1)) == 0
+    return (unsigned)(idx & (PMU_RING_SLOTS - 1));  
+#else
+    return (unsigned)(idx % PMU_RING_SLOTS);
+#endif
+}
+
+static inline uint64_t slot_for(uint64_t index) {
+    return pmu_slot(index);
+}
+
+// ---------- bundles ----------
+typedef const struct {
     const char *name;
-    uint8_t event_value;
-}bundles; 
+    uint8_t     event_value;
+} bundles;
 
 extern bundles bundle0[];
 extern bundles bundle1[];
@@ -91,4 +122,8 @@ extern bundles bundle11[];
 extern bundles bundle12[];
 extern bundles bundle13[];
 extern bundles bundle14[];
+
+// ---------- plugin API ----------
+int custom_print(enum libperf_print_level level, const char *fmt, va_list ap);
 #endif // PMUV3_INCLUDES_H_BUNDLE
+
