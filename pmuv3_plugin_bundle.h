@@ -1,6 +1,6 @@
 /*
  * MIT License
- * Copyright (c) [Year] ARM-software
+ * Copyright (c) [2024-2025] ARM-software
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -24,12 +24,11 @@
 #define PMUV3_BUNDLE_H
 #include "pmuv3_plugin_helper_bundle.h"
 
-
 int pmuv3_bundle_init(int bundle_num);
 void init_bundle(bundles* bundle);
 void free_bundle_memory();
-//INITIALIZATION API
 
+//INITIALIZATION API
 int init_api(int argc, char **argv, int event_vals[]);
 
 //START CYCLE API
@@ -42,7 +41,6 @@ uint64_t get_end_count(struct CountData *count_data, const char* context, uint64
 
 //SHUTDOWN API
 int shutdown_resources();
-//uint64_t get_next_index();
 uint64_t get_next_index(void);
 
 #endif // PMUV3_BUNDLE_H

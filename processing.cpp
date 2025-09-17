@@ -342,7 +342,7 @@ void write_to_csv(int bundle_num, std::ofstream& outFile){
 }
 std::vector<const char*> context_arr;
 
-void generate_cycle_diff(int num_events) {
+/*void generate_cycle_diff(int num_events) {
     for (int i = 0; i < global_index; ++i) {
         context_arr.push_back(event_counts[i].context);
         for(int k = 0; k < num_events; ++k) {
@@ -377,9 +377,113 @@ void generate_cycle_diff(int num_events) {
                     }
         }
     }
+}*/
+void generate_cycle_diff(int num_events) {
+    // If you want to rebuild the contexts list each time:
+    // (omit this clear() if you intend to accumulate)
+    context_arr.clear();
+
+    for (uint64_t index = 0; index < static_cast<uint64_t>(PMU_RING_SLOTS); ++index) {
+        //PMUv3_Bundle_Data* b = &thread_event_counts[slot_for(index)];
+        PMUv3_Bundle_Data* b = &thread_event_counts[index];
+        if (!b || b->context == nullptr) {
+            continue; // skip uninitialized slot
+        }
+
+        // Record the context seen for this bundle (old code: push event_counts[i].context)
+        context_arr.push_back(b->context);
+
+        for (int k = 0; k < num_events; ++k) {
+            // Unsigned subtraction naturally handles counter wraparound
+            uint64_t raw = b->end_cnt[k] - b->start_cnt[k];
+
+            // Keep your existing int64_t storage interface
+            int64_t diff = static_cast<int64_t>(raw);
+
+            if (diff < 0) {
+                std::cout << "End is " << b->end_cnt[k]
+                          << " Start is " << b->start_cnt[k] << std::endl;
+            }
+
+            switch (k) {
+                case 0: cd_arr0.push_back(diff); break;
+                case 1: cd_arr1.push_back(diff); break;
+                case 2: cd_arr2.push_back(diff); break;
+                case 3: cd_arr3.push_back(diff); break;
+                case 4: cd_arr4.push_back(diff); break;
+                case 5: cd_arr5.push_back(diff); break;
+                case 6: cd_arr6.push_back(diff); break;
+                default:
+                    std::cerr << "Invalid index: " << k << std::endl;
+                    break;
+            }
+        }
+    }
+        // --- Print results ---
+    std::cout << "\n=== Contexts ===\n";
+    for (auto c : context_arr) {
+        std::cout << c << "\n";
+    }
+
+    auto print_vec = [](const char* name, const std::vector<int64_t>& v) {
+        std::cout << name << " [size=" << v.size() << "]: ";
+        for (auto x : v) std::cout << x << " ";
+        std::cout << "\n";
+    };
+
+    print_vec("cd_arr0", cd_arr0);
+    print_vec("cd_arr1", cd_arr1);
+    print_vec("cd_arr2", cd_arr2);
+    print_vec("cd_arr3", cd_arr3);
+    print_vec("cd_arr4", cd_arr4);
+    print_vec("cd_arr5", cd_arr5);
+    print_vec("cd_arr6", cd_arr6);
 }
+void cycle_diff(int n_events) {
+    // Use the SAME slot as start/end
+    //const int slot = slot_for(0);
+    //PMUv3_Bundle_Data *b = &thread_event_counts[slot];
+    PMUv3_Bundle_Data *b = &thread_event_counts[0];
 
+    for (int k = 0; k < n_events; ++k) {
+        // unsigned subtraction handles wrap-around naturally
+        uint64_t raw = b->end_cnt[k] - b->start_cnt[k];
 
+        int64_t diff;
+    #ifdef PMU_CAPTURE_TE_TR
+        // scale for multiplexing if enabled
+        uint64_t te = b->end_te[k] - b->start_te[k];
+        uint64_t tr = b->end_tr[k] - b->start_tr[k];
+        if (tr != 0) {
+            double scaled = static_cast<double>(raw) * static_cast<double>(te) / static_cast<double>(tr);
+            diff = static_cast<int64_t>(llround(scaled));
+        } else {
+            diff = static_cast<int64_t>(raw);
+        }
+    #else
+        diff = static_cast<int64_t>(raw);
+    #endif
+
+        if (diff < 0) {
+            std::cout << "End is " << b->end_cnt[k]
+                      << " Start is " << b->start_cnt[k] << std::endl;
+        }
+
+        switch (k) {
+            case 0: cd_arr0.push_back(diff); break;
+            case 1: cd_arr1.push_back(diff); break;
+            case 2: cd_arr2.push_back(diff); break;
+            case 3: cd_arr3.push_back(diff); break;
+            case 4: cd_arr4.push_back(diff); break;
+            case 5: cd_arr5.push_back(diff); break;
+            case 6: cd_arr6.push_back(diff); break;
+            default:
+                std::cerr << "Invalid index: " << k << std::endl;
+                break;
+        }
+    }
+}
+/*
 void cycle_diff(int num_events) {
         for(int k = 0; k < num_events; ++k) {
             int64_t diff = event_counts[0].end_cnt[k] - event_counts[0].start_cnt[k];
@@ -414,6 +518,4 @@ void cycle_diff(int num_events) {
         }   
        
 }
-
-
-
+*/

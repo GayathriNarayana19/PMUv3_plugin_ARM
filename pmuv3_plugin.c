@@ -1,6 +1,6 @@
 /*
  * MIT License
- * Copyright (c) [Year] ARM-software
+ * Copyright (c) [2024-2025] ARM-software
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -27,8 +27,6 @@ int event_names[] = { PERF_COUNT_HW_CPU_CYCLES, PERF_COUNT_HW_INSTRUCTIONS, PERF
 #define NUM_EVENTS sizeof(event_names)/sizeof(int)
 
 uint64_t eventnum = 0;
-volatile int arr_rand[0xFFFF]; // Array declaration
-volatile int iter = 1;
 int tests_failed;
 int tests_verbose;
 
@@ -49,10 +47,6 @@ int pmuv3_cycle_init(){
  __T("init api", !init_api(0, NULL, event_names[eventnum]));
  return 0;
 }
-/*
-void pmuv3_cycle_init(){
- __T("init api", !init_api(0, NULL, event_names[eventnum]));
-}*/
 
 int pmu_counter_read(int event)
 {
@@ -100,17 +94,14 @@ int pmu_counter_read(int event)
 // INIT FUNCTION 
 int init_api(int argc, char **argv, int event_n)
 {
-	
         __T_START;
 	libperf_init(custom_print);
         pmu_counter_read(event_n);
         __T_END;
         return tests_failed == 0 ? 0 : -1; 
-
 }
 
 //START CYCLE
-
 uint64_t get_start_count(struct perf_evsel *global_evsel, struct perf_counts_values *counts) {
     // Perform perf_evsel__read operation to get start count
     perf_evsel__read(global_evsel, 0, 0, counts);
@@ -118,7 +109,6 @@ uint64_t get_start_count(struct perf_evsel *global_evsel, struct perf_counts_val
 }
 
 //END CYCLE 
-
 uint64_t get_end_count(struct perf_evsel *global_evsel, struct perf_counts_values *counts) {
     // Perform perf_evsel__read operation to get end count
     perf_evsel__read(global_evsel, 0, 0, counts);
@@ -126,7 +116,6 @@ uint64_t get_end_count(struct perf_evsel *global_evsel, struct perf_counts_value
 }
 
 //SHUTDOWN API
-
 int shutdown_resources() {
 	if (global_evsel != NULL) {
 		perf_evsel__munmap(global_evsel);
